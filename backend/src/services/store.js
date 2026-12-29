@@ -41,6 +41,9 @@ export async function createStore(directory, uri) {
   };
   return {
     mode: uri ? "MongoDB Atlas" : "Local persistent development",
+    async ping() {
+      if (collection) await mongoose.connection.db.command({ ping: 1 }, { timeoutMS: 5000 });
+    },
     async list(kind, query = {}) {
       return collection
         ? collection

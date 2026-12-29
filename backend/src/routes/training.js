@@ -1,8 +1,9 @@
+import rateLimit from "express-rate-limit";
 import { Router } from "express";
 import { TrainingEngine } from "../services/trainingEngine.js";
 import { EXERCISE_LIBRARY, SPRINT_QUALITIES } from "../services/trainingKnowledge.js";
 import { allRecords } from "./records.js";
-import { sendWeeklyDigestEmail, isSmtpConfigured } from "../services/emailService.js";
+import { sendWeeklyDigestEmail, isSmtpConfigured, verifySmtp } from "../services/emailService.js";
 
 export function trainingRoutes(db) {
   const r = Router();
@@ -245,7 +246,16 @@ export function trainingRoutes(db) {
   });
 
   // Trigger / Send Sunday Digest Email (Sends upcoming 7-day training plan + last week performance review)
-  r.post("/send-digest", async (req, res) => {
+  // A shared short-lived result avoids repeated SMTP logins. Never sends mail.
+  let lastCheck = 0, check;
+  r.get("/digest-status", async (_req, res) => {
+    if (!check || Date.now() - lastCheck > 60000) {
+      lastCheck = Date.now();
+      check = verifySmtp();
+    }
+    res.set("Cache-Control", "no-store").json({ smtp: await check });
+  });
+  r.post("/send-digest", rateLimit({ windowMs: 60000, limit: 6 }), async (req, res) => {
     try {
       const targetUserId = req.body?.athleteId || req.user.id;
 
@@ -254,7 +264,7 @@ export function trainingRoutes(db) {
         return res.status(403).json({ error: "Unauthorized. Athletes can only request their own digest." });
       }
 
-      const athlete = (await db.get("profiles", targetUserId)) || {};
+      const athlete = (await db.get("profiles", targetUserId)) || { id: targetUserId };
       if (req.user.role === "coach" || req.user.role === "medical") {
         const isAssigned =
           athlete.coachId &&
@@ -295,7 +305,7 @@ export function trainingRoutes(db) {
         }
       }
 
-      const toEmail = (targetUserId === req.user.id && req.body?.email) || userObj?.email || athlete.email;
+      const toEmail = userObj?.email;
       if (!toEmail) {
         return res.status(400).json({ error: "No target email address found for athlete." });
       }
@@ -310,15 +320,15 @@ export function trainingRoutes(db) {
 
       res.json({
         ok: true,
-        emailSent: true,
+        emailSent: result.sent,
         toEmail,
         mode: result.mode,
         isSmtpConfigured: isSmtpConfigured(),
         message: result.message || "Sunday digest sent successfully.",
       });
     } catch (err) {
-      console.error("Error sending Sunday digest email:", err);
-      res.status(500).json({ error: err.message || "Failed to send Sunday digest email." });
+      console.error("Weekly digest failed", err.code || "unknown");
+      res.status(502).json({ error: "Unable to send the weekly digest. Check the mail service configuration." });
     }
   });
 

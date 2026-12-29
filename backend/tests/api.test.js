@@ -59,6 +59,9 @@ before(async () => {
       MONGODB_URI: "",
       JWT_SECRET: "test-only-secret",
       NODE_ENV: "test",
+      RENDER_EXTERNAL_HOSTNAME: "one-nation-one-athelete.onrender.com",
+      SMTP_HOST: "",
+      CLOUDINARY_CLOUD_NAME: "",
       ADMIN_REGISTRATION_KEY: "test-bootstrap",
       DOTENV_CONFIG_PATH: path.join(directory, ".env"),
     },
@@ -1810,6 +1813,8 @@ test("Part 3: Training Engine, AI vs Coach plan priority, versioning, check-ins,
   const digestRes1 = await call("/training/send-digest", "POST", { athleteId: athId }, athCookie);
   assert.equal(digestRes1.status, 200);
   assert.ok(digestRes1.body.ok);
+  assert.equal(digestRes1.body.emailSent, false);
+  assert.equal((await call("/training/digest-status", "GET", null, athCookie)).body.smtp, "unconfigured");
 
   // Athlete requesting another athlete's digest -> 403 Forbidden
   const digestRes2 = await call("/training/send-digest", "POST", { athleteId: profile.id }, athCookie);
@@ -2339,4 +2344,15 @@ test("coach profile starts empty and does not accept self-verified credentials",
     ...current, certifications: [{ name: "Course", verificationStatus: "Verified" }],
   }, registered.cookie);
   assert.equal(updated.body.certifications[0].verificationStatus, "Unverified");
+});
+
+test("production preflight accepts the deployed frontend only", async () => {
+  const origin = "https://one-nation-one-athelete.vercel.app";
+  const preflight = value => fetch(base + "/auth/login", {
+    method: "OPTIONS", headers: { Origin: value, "Access-Control-Request-Method": "POST" },
+  });
+  const allowed = await preflight(origin);
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
+  assert.equal((await preflight(origin + ".invalid")).status, 403);
 });

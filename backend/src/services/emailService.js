@@ -26,6 +26,10 @@ function getTransporter() {
     host: process.env.SMTP_HOST.trim(),
     port: Number(process.env.SMTP_PORT) || 587,
     secure: Number(process.env.SMTP_PORT) === 465,
+    requireTLS: Number(process.env.SMTP_PORT) !== 465,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     auth: {
       user: process.env.SMTP_USER.trim(),
       pass: process.env.SMTP_PASS.trim(),
@@ -36,13 +40,31 @@ function getTransporter() {
 /**
  * Builds clean HTML email layout for the Sunday Weekly Performance & Training Digest
  */
+export async function verifySmtp() {
+  const transport = getTransporter();
+  if (!transport) return "unconfigured";
+  try {
+    await transport.verify();
+    return "authenticated";
+  } catch {
+    return "unavailable";
+  } finally {
+    transport.close();
+  }
+}
+
 export function buildWeeklyDigestHtml({
   athleteName,
   review,
   plan,
   lastWeekSessions = [],
 }) {
-  const name = athleteName || "Athlete";
+  const escape = (value) => String(value).replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  const name = escape(athleteName || "Athlete");
+  const site = process.env.RENDER_EXTERNAL_HOSTNAME === "one-nation-one-athelete.onrender.com"
+    ? "https://one-nation-one-athelete.vercel.app"
+    : (process.env.APP_ORIGIN || "http://localhost:5173").split(",")[0].trim();
   const fromDate = review?.weekStart || "Last Week";
   const toDate = review?.weekEnd || "Today";
   const adherence = review?.adherencePercentage ?? 0;
@@ -70,8 +92,8 @@ export function buildWeeklyDigestHtml({
         .map(
           (ex) => `
           <li style="margin-bottom: 6px; font-size: 13px; color: #334155;">
-            <strong>${ex.name}</strong> — ${ex.sets} sets × ${ex.reps || "1"} ${ex.distance ? `(${ex.distance})` : ""}
-            ${ex.coachingCues ? `<br/><span style="font-size: 11.5px; color: #64748b; font-style: italic;">Cue: ${ex.coachingCues}</span>` : ""}
+            <strong>${escape(ex.name)}</strong> — ${escape(ex.sets)} sets × ${escape(ex.reps || "1")} ${ex.distance ? `(${escape(ex.distance)})` : ""}
+            ${ex.coachingCues ? `<br/><span style="font-size: 11.5px; color: #64748b; font-style: italic;">Cue: ${escape(ex.coachingCues)}</span>` : ""}
           </li>
         `,
         )
@@ -80,14 +102,14 @@ export function buildWeeklyDigestHtml({
       return `
         <div style="background: ${bg}; border-left: 4px solid ${border}; border-radius: 8px; padding: 14px 18px; margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.04); border-top: 1px solid #f1f5f9; border-right: 1px solid #f1f5f9; border-bottom: 1px solid #f1f5f9;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-            <span style="font-size: 14px; font-weight: 700; color: #0f172a;">${day.dayOfWeek || `Day ${day.dayIndex + 1}`} · ${day.sessionType || "Training"}</span>
+            <span style="font-size: 14px; font-weight: 700; color: #0f172a;">${escape(day.dayOfWeek || `Day ${day.dayIndex + 1}`)} · ${escape(day.sessionType || "Training")}</span>
             <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: ${tagColor}; background: rgba(234, 88, 12, 0.08); padding: 2px 8px; border-radius: 12px;">
-              ${isRest ? "Rest / Recovery" : `Target Intensity: ${day.targetIntensity || 90}%`}
+              ${isRest ? "Rest / Recovery" : `Target Intensity: ${escape(day.targetIntensity || 90)}%`}
             </span>
           </div>
-          <p style="margin: 0 0 8px 0; font-size: 12.5px; color: #475569;">${day.objective || ""}</p>
+          <p style="margin: 0 0 8px 0; font-size: 12.5px; color: #475569;">${escape(day.objective || "")}</p>
           ${exercisesList ? `<ul style="margin: 8px 0 0 0; padding-left: 18px;">${exercisesList}</ul>` : ""}
-          ${day.coachNotes ? `<div style="margin-top: 8px; font-size: 12px; color: #475569; background: #fff7ed; padding: 6px 10px; border-radius: 6px;">💡 <strong>Note:</strong> ${day.coachNotes}</div>` : ""}
+          ${day.coachNotes ? `<div style="margin-top: 8px; font-size: 12px; color: #475569; background: #fff7ed; padding: 6px 10px; border-radius: 6px;">💡 <strong>Note:</strong> ${escape(day.coachNotes)}</div>` : ""}
         </div>
       `;
     })
@@ -137,14 +159,14 @@ export function buildWeeklyDigestHtml({
             <td width="2%"></td>
             <td width="32%" style="padding: 12px; background: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; text-align: center;">
               <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Progress Trend</div>
-              <div style="font-size: 18px; font-weight: 800; color: #16a34a; margin-top: 4px;">${trend}</div>
+              <div style="font-size: 18px; font-weight: 800; color: #16a34a; margin-top: 4px;">${escape(trend)}</div>
               <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Consistency Mark</div>
             </td>
           </tr>
         </table>
 
         <div style="font-size: 13px; color: #334155; line-height: 1.5; background: #ffffff; padding: 12px 14px; border-radius: 8px; border: 1px solid #e2e8f0;">
-          💡 <strong>Coach & AI Guidance:</strong> ${recommendation}
+          💡 <strong>Coach & AI Guidance:</strong> ${escape(recommendation)}
         </div>
       </div>
 
@@ -159,7 +181,7 @@ export function buildWeeklyDigestHtml({
 
       <!-- CALL TO ACTION -->
       <div style="text-align: center; margin: 32px 0 16px 0;">
-        <a href="${process.env.APP_ORIGIN || "http://localhost:5173"}/app/training" style="display: inline-block; background-color: #ea580c; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 28px; border-radius: 8px; box-shadow: 0 4px 12px rgba(234, 88, 12, 0.3);">
+        <a href="${escape(site)}/app/training" style="display: inline-block; background-color: #ea580c; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 28px; border-radius: 8px; box-shadow: 0 4px 12px rgba(234, 88, 12, 0.3);">
           Open Training Workspace & Log Sessions →
         </a>
       </div>
@@ -198,16 +220,10 @@ export async function sendWeeklyDigestEmail({
   const subject = `🏆 Sunday Digest: Your 7-Day Training Plan & Performance Review (${athleteName || "Athlete"})`;
 
   if (!isSmtpConfigured()) {
-    console.log(`\n======================================================`);
-    console.log(`[EMAIL SERVICE] SMTP not configured. Simulating Sunday Digest Email to: ${toEmail}`);
-    console.log(`Subject: ${subject}`);
-    console.log(`Summary: Adherence ${review?.adherencePercentage ?? 0}%, Next Plan Days: ${plan?.days?.length ?? 0}`);
-    console.log(`======================================================\n`);
-
     return {
-      sent: true,
+      sent: false,
       mode: "preview",
-      message: "SMTP environment variables not configured. Simulated email logged locally.",
+      message: "Digest prepared locally. SMTP is not configured. No email was sent.",
       htmlPreview: html,
     };
   }
@@ -215,7 +231,7 @@ export async function sendWeeklyDigestEmail({
   const transporter = getTransporter();
   const from =
     process.env.SMTP_FROM ||
-    '"One Nation One Athlete" <noreply@onenationoneathlete.org>';
+    process.env.SMTP_USER;
 
   const info = await transporter.sendMail({
     from,
@@ -224,6 +240,6 @@ export async function sendWeeklyDigestEmail({
     html,
   });
 
-  console.log(`[EMAIL SERVICE] Sunday Digest sent via SMTP to ${toEmail}. Message ID: ${info.messageId}`);
+  if (!info.accepted?.length) throw new Error("Recipient was not accepted.");
   return { sent: true, mode: "smtp", messageId: info.messageId };
 }

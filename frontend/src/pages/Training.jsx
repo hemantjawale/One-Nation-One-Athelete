@@ -65,9 +65,9 @@ export default function Training() {
       const res = await sendSundayDigestEmail(user?.id, user?.email);
       if (res?.ok) {
         notify?.(
-          res.isSmtpConfigured
-            ? `Sunday Digest Email sent to ${res.toEmail}!`
-            : `Sunday Digest compiled! (Simulation mode - Add SMTP credentials to .env whenever ready)`
+          res.emailSent
+            ? `Mail server accepted the digest for ${res.toEmail}.`
+            : `Digest prepared. Email is not configured, so nothing was sent.`
         );
       } else {
         notify?.("Unable to send Sunday digest: " + (res?.error || "Unknown error"), "error");
