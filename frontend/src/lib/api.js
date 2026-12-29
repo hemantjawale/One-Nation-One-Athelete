@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_BASE || "";
+const BASE = (import.meta.env.VITE_API_BASE || "").replace(/\/$/, "");
 
 export function getToken() {
   return (
@@ -64,15 +64,15 @@ export function enqueue(id, body, key = crypto.randomUUID()) {
     JSON.stringify([...pending(id), { key, body }]),
   );
 }
-let syncing;
+const syncing = new Map();
 export function sync(id) {
-  if (syncing) return syncing;
-  syncing = (async () => {
+  if (syncing.has(id)) return syncing.get(id);
+  const task = (async () => {
     for (const row of pending(id)) {
       await api("/records/sessions", {
         method: "POST",
         body: row.body,
-        headers: { "Idempotency-Key": row.key },
+        headers: { "Idempotency-Key": row.key, "X-Athlete-Id": encodeURIComponent(id) },
       });
       localStorage.setItem(
         queueKey(id),
@@ -80,9 +80,10 @@ export function sync(id) {
       );
     }
   })().finally(() => {
-    syncing = null;
+    syncing.delete(id);
   });
-  return syncing;
+  syncing.set(id, task);
+  return task;
 }
 export async function exportData(name = "athlete-passport.json") {
   const data = await api("/export"),
@@ -329,7 +330,7 @@ export async function postDailyRecoveryCheckIn(logData) {
 }
 
 export async function getAthleteConsolidatedContext() {
-  return api("/athletes/context");
+  return api("/context");
 }
 
 

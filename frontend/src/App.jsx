@@ -131,7 +131,16 @@ export default function App() {
         Object.keys(endpoints).map((k, i) => [k, results[i]]),
       );
     setData(next);
-    localStorage.setItem("onona-cache:" + u.id, JSON.stringify(next));
+    if (u.role === "athlete") {
+      const { files: _files, ...snapshot } = next;
+      try {
+        localStorage.setItem("onona-cache:" + u.id, JSON.stringify({ ...snapshot, files: [] },
+          (key, value) => typeof value === "string" && value.startsWith("data:") ? "" : value));
+      } catch {
+        localStorage.removeItem("onona-cache:" + u.id);
+        notify("Device storage full. Offline access is unavailable.", "error");
+      }
+    }
     setQueued(pending(u.id).length);
     setError("");
   }
@@ -192,14 +201,15 @@ export default function App() {
     };
   }, [user]);
   async function signedIn(u, isNew = false) {
-    if (u.token) {
+    const { token, ...account } = u;
+    if (token) {
       sessionStorage.setItem("onona-token", u.token);
       localStorage.setItem("onona-token", u.token);
     }
-    setUser(u);
+    setUser(account);
     setAuth(null);
     setData(null);
-    sessionStorage.setItem("onona-user", JSON.stringify(u));
+    sessionStorage.setItem("onona-user", JSON.stringify(account));
     await sync(u.id);
     await reload(u);
     navigate(isNew ? "/app/settings" : "/app/overview");

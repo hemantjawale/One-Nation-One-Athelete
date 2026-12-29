@@ -26,6 +26,9 @@ export function authenticate(db, secret) {
       const { id, authId } = jwt.verify(rawToken, secret);
       req.user = await db.get("users", id);
       if (!req.user || req.user.authId !== authId) throw Error("User not found");
+      const expectedOwner = req.get("X-Athlete-Id");
+      if (expectedOwner && expectedOwner !== encodeURIComponent(req.user.id))
+        return res.status(409).json({ error: "Sign in to the original account to sync these sessions." });
       next();
     } catch {
       res.status(401).json({ error: "Please sign in to continue." });

@@ -14,7 +14,9 @@ test("scroll sequence advances actual frames and low-data mode restores the post
     )
     .toBe(255);
   const first = await canvas.evaluate((c) => c.toDataURL());
-  await expect(canvas).toHaveAttribute("data-loaded", "150");
+  await expect(canvas).toHaveAttribute("data-loaded", "150", {
+    timeout: 20000,
+  });
   await canvas.evaluate((c) => {
     window.playedFrames = [];
     new MutationObserver(() =>

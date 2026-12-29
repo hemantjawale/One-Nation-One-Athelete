@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { PageTitle, Modal, Input } from "../components/UI";
 import { field } from "../lib/forms";
-import { api } from "../lib/api";
+import { api, getAuthenticatedUrl } from "../lib/api";
 import { compressVideo } from "../lib/video";
 import { analyseVideoPipeline } from "../lib/videoService";
 
@@ -179,7 +179,7 @@ export default function VideoLab() {
               <video
                 ref={videoRef}
                 key={selected.id}
-                src={"/api/files/" + selected.id + "/content"}
+                src={getAuthenticatedUrl("/api/files/" + selected.id + "/content")}
                 controls
                 playsInline
                 preload="metadata"
@@ -403,7 +403,7 @@ export default function VideoLab() {
                     onClick={() =>
                       f.mime.startsWith("video/")
                         ? setSelected(f)
-                        : window.open("/api/files/" + f.id + "/content", "_blank")
+                        : window.open(getAuthenticatedUrl("/api/files/" + f.id + "/content"), "_blank", "noopener")
                     }
                   >
                     {f.name}

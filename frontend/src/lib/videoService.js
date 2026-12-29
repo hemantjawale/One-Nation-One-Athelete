@@ -5,6 +5,9 @@ import { getPoseLandmarker } from "./poseService";
 import { processFrameLandmarks } from "./landmarkProcessor";
 import { computeMovementMetrics } from "./movementMetrics";
 
+// A shared VIDEO landmarker requires increasing timestamps even across clips.
+let lastTimestampMs = 0;
+
 export async function analyseVideoPipeline(videoElement, onProgress, options = {}) {
   if (!videoElement || !Number.isFinite(videoElement.duration) || videoElement.duration <= 0) {
     throw new Error("Invalid video element or duration metadata missing.");
@@ -35,7 +38,7 @@ export async function analyseVideoPipeline(videoElement, onProgress, options = {
       });
 
       totalProcessed++;
-      const timestampMs = time * 1000;
+      const timestampMs = lastTimestampMs += Math.max(1, Math.round(step * 1000));
       const result = landmarker.detectForVideo(videoElement, timestampMs);
 
       const frameResult = processFrameLandmarks(

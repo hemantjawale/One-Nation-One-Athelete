@@ -2308,6 +2308,10 @@ test("registration privileges, origin restrictions and account reuse", async () 
   assert.equal((await call("/auth/register", "POST", data, null, { Origin: "https://foreign.invalid" })).status, 403);
   const first = await call("/auth/register", "POST", data);
   assert.equal(first.status, 201);
+  const wrongOwner = await call("/records/sessions", "POST", {}, first.cookie, {
+    "X-Athlete-Id": encodeURIComponent("other@example.test"),
+  });
+  assert.equal(wrongOwner.status, 409);
   assert.equal((await call("/me?token=" + first.body.user.token)).status, 401);
   await call("/training/goals", "PUT", { marker: "private" }, first.cookie);
   await call("/training/plan/generate", "POST", null, first.cookie);
