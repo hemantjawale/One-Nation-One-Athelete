@@ -2,9 +2,7 @@ import { useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import {
   Plus,
-  HeartPulse,
   Activity,
-  Clock3,
   Check,
   ShieldAlert,
   Moon,
@@ -12,14 +10,10 @@ import {
   Smile,
   AlertTriangle,
   TrendingUp,
-  Calendar,
   Sparkles,
   Info,
-  Droplet,
-  Plane,
   Flame,
   CheckCircle2,
-  XCircle,
   HelpCircle,
 } from "lucide-react";
 import { PageTitle, Stat, Actions, Empty } from "../components/UI";
@@ -31,7 +25,7 @@ import {
 } from "../lib/api";
 
 export default function Recovery() {
-  const { data, add, remove, refresh } = useOutletContext();
+  const { data, add, remove, reload } = useOutletContext();
   const [readinessData, setReadinessData] = useState(null);
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -100,7 +94,7 @@ export default function Recovery() {
       await postDailyRecoveryCheckIn(payload);
       setShowCheckInModal(false);
       await loadData();
-      if (refresh) refresh();
+      await reload();
     } catch (err) {
       setErrorMsg(err.message || "Failed to record daily check-in.");
     } finally {
@@ -162,6 +156,7 @@ export default function Recovery() {
 
   return (
     <>
+      {loading && <p role="status">Loading recovery…</p>}
       <PageTitle
         kicker="MONITORING & ATHLETE READINESS"
         title="Recovery & Readiness Engine"

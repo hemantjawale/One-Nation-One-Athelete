@@ -78,6 +78,12 @@ export function athleteRoutes(db, uploads) {
           });
       p.coachId = coach.id;
     }
+    // A review request is addressed to the current coach only.
+    if (oldProfile?.coachId !== p.coachId || (oldProfile?.sharePerformance && !p.sharePerformance)) {
+      for (const file of await db.list("files", { ownerId: req.user.id })) {
+        if (file.requestCoachReview) await db.put("files", { ...file, requestCoachReview: false });
+      }
+    }
     const row = await db.put("profiles", {
       ...p,
       id: req.user.id,

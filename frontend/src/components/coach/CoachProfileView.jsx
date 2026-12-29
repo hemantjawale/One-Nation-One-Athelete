@@ -25,7 +25,7 @@ export function CoachProfileView({
     specialization: "Track & Field Sprint Performance",
     sports: "Athletics",
     events: "100m, 200m",
-    experienceYears: 6,
+    experienceYears: 0,
     organization: "",
     state: "",
     district: "",
@@ -40,10 +40,10 @@ export function CoachProfileView({
     if (profile) {
       setFormData({
         name: profile.name || "",
-        specialization: profile.specialization || "Sprint Performance",
+        specialization: profile.specialization || "",
         sports: Array.isArray(profile.sports) ? profile.sports.join(", ") : profile.sports || "Athletics",
         events: Array.isArray(profile.events) ? profile.events.join(", ") : profile.events || "100m, 200m",
-        experienceYears: profile.experienceYears || 5,
+        experienceYears: profile.experienceYears ?? 0,
         organization: profile.organization || "",
         state: profile.state || "",
         district: profile.district || "",
@@ -109,6 +109,7 @@ export function CoachProfileView({
 
   const initialLetter = (formData.name || profile?.name || "C").charAt(0).toUpperCase();
 
+  if (loading) return <p role="status">Loading coach profile…</p>;
   return (
     <div className="coach-profile-wrapper">
       {/* Top Hero Banner */}

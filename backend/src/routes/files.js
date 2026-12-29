@@ -10,7 +10,7 @@ import { text, num } from "../services/schemas.js";
  * Centralized File & Video Authorization Helper
  * Validates user permissions against athlete profile, consent settings, and requested file action.
  */
-export function canAccessAthleteFile(user, athleteProfile, file, action, options = {}) {
+export function canAccessAthleteFile(user, athleteProfile, file, action) {
   if (!user) {
     return { allowed: false, status: 401, reason: "Authentication required" };
   }
@@ -44,9 +44,9 @@ export function canAccessAthleteFile(user, athleteProfile, file, action, options
     if (isAssignedCoach) {
       const isReviewRequested = Boolean(file.requestCoachReview);
       const isPerformanceConsented = Boolean(athleteProfile?.sharePerformance);
-      const isLinked = Boolean(options.linked);
 
-      if (isPerformanceConsented || isReviewRequested || isLinked) {
+
+      if (isPerformanceConsented || isReviewRequested) {
         return { allowed: true };
       }
       return {
@@ -57,7 +57,7 @@ export function canAccessAthleteFile(user, athleteProfile, file, action, options
     }
 
     if (isAssignedMedical) {
-      if (athleteProfile?.shareHealth) {
+      if (athleteProfile?.shareHealth && file.category === "medical") {
         return { allowed: true };
       }
       return {
@@ -81,7 +81,7 @@ export function canAccessAthleteFile(user, athleteProfile, file, action, options
     if (isAdmin) {
       return { allowed: true, role: "admin" };
     }
-    if (isAssignedCoach) {
+    if (isAssignedCoach && (athleteProfile?.sharePerformance || file.requestCoachReview)) {
       return { allowed: true, role: "coach" };
     }
     return {
@@ -164,15 +164,7 @@ export function fileRoutes(db, directory) {
 
     const p = await db.get("profiles", f.ownerId);
 
-    const linked = (await db.list("achievements", { ownerId: f.ownerId })).some(
-      (a) =>
-        a.attachmentId === f.id ||
-        a.certificate?.publicId === f.id ||
-        (typeof a.certificate?.url === "string" &&
-          a.certificate.url.includes(f.id)),
-    );
-
-    const access = canAccessAthleteFile(req.user, p, f, "read", { linked });
+    const access = canAccessAthleteFile(req.user, p, f, "read");
     if (!access.allowed) {
       return res.status(access.status || 403).json({ error: access.reason });
     }

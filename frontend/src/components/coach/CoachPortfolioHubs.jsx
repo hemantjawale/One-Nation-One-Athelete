@@ -1,14 +1,7 @@
 import React from "react";
 import {
-  TrendingUp,
-  Activity,
-  ShieldAlert,
-  AlertTriangle,
-  Target,
-  Layers,
   ArrowRight,
   CheckCircle2,
-  Clock3,
 } from "lucide-react";
 
 export function CoachPerformanceHubView({ athletes = [], onSelectAthlete }) {

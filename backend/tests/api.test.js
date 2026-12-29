@@ -2132,6 +2132,8 @@ test("Part 4: VideoLab, MediaPipe Sprint Analysis, file metadata, coach review, 
   // Assigned coach attempts access on vid2 (where requestCoachReview = false) -> 403 Forbidden
   const noConsentRes = await call(`/files/${vid2.id}/content`, "GET", null, coachCookie);
   assert.equal(noConsentRes.status, 403);
+  const deniedEdit = await call("/files/" + vid2.id, "PUT", { coachAnnotation: { observation: "test" } }, coachCookie);
+  assert.equal(deniedEdit.status, 403);
 });
 
 test("Part 5: Complete 24-Step End-to-End User Journey & Data Integrity Test", async () => {
@@ -2324,4 +2326,17 @@ test("registration privileges, origin restrictions and account reuse", async () 
   assert.deepEqual(fresh.trainingPlans, []);
   assert.equal(fresh.trainingGoals, undefined);
   assert.equal((await call("/me", "GET", null, first.cookie)).status, 401);
+});
+
+test("coach profile starts empty and does not accept self-verified credentials", async () => {
+  const registered = await call("/auth/register", "POST", {
+    name: "New coach", role: "coach", email: "new-coach@example.test", password: "password123",
+  });
+  const current = (await call("/coach/profile", "GET", null, registered.cookie)).body;
+  assert.equal(current.experienceYears, 0);
+  assert.deepEqual(current.certifications, []);
+  const updated = await call("/coach/profile", "PUT", {
+    ...current, certifications: [{ name: "Course", verificationStatus: "Verified" }],
+  }, registered.cookie);
+  assert.equal(updated.body.certifications[0].verificationStatus, "Unverified");
 });

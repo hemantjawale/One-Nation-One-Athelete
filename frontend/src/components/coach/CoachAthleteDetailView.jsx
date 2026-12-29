@@ -6,27 +6,23 @@ import {
   HeartPulse,
   Target,
   Layers,
-  Award,
   AlertTriangle,
   ShieldAlert,
-  Clock3,
   CheckCircle2,
   TrendingUp,
-  RotateCcw,
-  Plus,
   Edit,
   Save,
-  Info,
   ScanLine,
   MessageSquare,
-  Video,
 } from "lucide-react";
 import { Modal } from "../UI";
 import { dateLabel } from "../../lib/forms";
-import { api } from "../../lib/api";
+import { api, getAuthenticatedUrl } from "../../lib/api";
 
 export function CoachAthleteDetailView({
   athleteDetail,
+  initialTab = "overview",
+  onRefresh,
   loading,
   onBack,
   onStartPlanBuilder,
@@ -34,7 +30,7 @@ export function CoachAthleteDetailView({
   onRescheduleSession,
   notify,
 }) {
-  const [activeTab, setActiveTab] = useState("overview"); // overview, performance, training, recovery, goals, roadmap
+  const [activeTab, setActiveTab] = useState(initialTab); // overview, performance, training, recovery, goals, roadmap
 
   // Goal edit modal state
   const [goalsModalOpen, setGoalsModalOpen] = useState(false);
@@ -75,7 +71,7 @@ export function CoachAthleteDetailView({
   const {
     profile,
     performance,
-    training,
+    readiness,
     recovery,
     roadmap,
     goals,
@@ -415,13 +411,13 @@ export function CoachAthleteDetailView({
               <div className="info-field">
                 <span className="fld-label">Latest Recovery Rating</span>
                 <strong className="fld-val">
-                  {sessions[0]?.fatigue >= 8 ? "Fatigued" : sessions[0]?.pain >= 5 ? "Pain Flagged" : "Good"}
+                  {!profile.shareHealth ? "Private" : !sessions.length ? "No entries" : sessions[0]?.fatigue >= 8 ? "Fatigued" : sessions[0]?.pain >= 5 ? "Pain Flagged" : "Good"}
                 </strong>
               </div>
               <div className="info-field">
                 <span className="fld-label">Active Injury Records</span>
                 <strong className="fld-val">
-                  {recovery?.activeInjuries?.length ? `${recovery.activeInjuries.length} Active` : "None"}
+                  {!profile.shareHealth ? "Private" : recovery?.activeInjuries?.length ? `${recovery.activeInjuries.length} Active` : "None"}
                 </strong>
               </div>
             </div>
@@ -440,6 +436,26 @@ export function CoachAthleteDetailView({
       ======================================================== */}
       {activeTab === "performance" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {profile.sharePerformance && (
+            <section className="panel panel-pad">
+              <h3>Record verification</h3>
+              {[...(performance.achievements || []), ...sessions].map(row => {
+                const proof = row.certificate?.url || (row.attachmentId && "/api/files/" + row.attachmentId + "/content");
+                return <div key={row.kind + row.id} className="panel-title" style={{flexWrap:"wrap",gap:10}}>
+                  <div><strong>{row.title}</strong><p>{row.date} · {row.result || `${row.metric} ${profile.unit}`}</p></div>
+                  {proof && <a href={getAuthenticatedUrl(proof)} target="_blank" rel="noreferrer">View proof</a>}
+                  {row.verified ? <span className="pill green">Verified</span> :
+                    <button className="button dark small" onClick={async () => {
+                      try {
+                        await api("/verify/" + row.kind + "/" + row.id, { method: "POST" });
+                        await onRefresh();
+                        notify("Record verified.");
+                      } catch (error) { notify(error.message, "error"); }
+                    }}>Verify {row.title}</button>}
+                </div>;
+              })}
+            </section>
+          )}
           {/* Top Performance Cards */}
           <div className="coach-kpi-grid">
             <div className="coach-kpi-card">
@@ -591,7 +607,7 @@ export function CoachAthleteDetailView({
                         </td>
                         <td>{s.effort ? `${s.effort}/10` : "—"}</td>
                         <td>
-                          {s.pain > 0 ? (
+                          {!profile.shareHealth ? "Private" : s.pain > 0 ? (
                             <span style={{ color: "#c62828", fontWeight: 600 }}>Pain {s.pain}/10</span>
                           ) : (
                             <span style={{ color: "#2e7d32" }}>No pain</span>
@@ -785,7 +801,7 @@ export function CoachAthleteDetailView({
                       <td>{s.effort ? `${s.effort}/10` : "—"}</td>
                       <td>{s.metric ? `${s.metric} ${s.unit}` : "—"}</td>
                       <td>
-                        {s.pain >= 5 ? (
+                        {!profile.shareHealth ? "Private" : s.pain >= 5 ? (
                           <span style={{ color: "#c62828", fontWeight: 600 }}>Pain {s.pain}/10</span>
                         ) : s.fatigue >= 8 ? (
                           <span style={{ color: "#f57f17" }}>High Fatigue {s.fatigue}/10</span>
@@ -806,7 +822,8 @@ export function CoachAthleteDetailView({
       {/* ========================================================
           TAB 4: RECOVERY & HEALTH (SECTIONS 32, 33 & PART 2 READINESS)
       ======================================================== */}
-      {activeTab === "recovery" && (
+      {activeTab === "recovery" && !profile.shareHealth && <p>Health sharing is off.</p>}
+      {activeTab === "recovery" && profile.shareHealth && (
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {/* READINESS STATUS BANNER FOR COACH */}
           <div
@@ -1000,6 +1017,9 @@ export function CoachAthleteDetailView({
                         </button>
                       </div>
 
+                      <video controls playsInline preload="none" aria-label={vf.name}
+                        style={{ width: "100%", maxHeight: 360 }}
+                        src={getAuthenticatedUrl("/api/files/" + vf.id + "/content")} />
                       {vf.analysis ? (
                         <div style={{ background: "#0f172a", padding: "12px", borderRadius: "8px", border: "1px solid #1e293b", marginBottom: "12px" }}>
                           <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "#94a3b8", marginBottom: "8px" }}>
@@ -1236,7 +1256,7 @@ export function CoachAthleteDetailView({
             {(roadmap?.levels || []).map((lvl) => {
               const isCurrent = lvl.status === "active";
               const isComplete = lvl.status === "completed";
-              const isLocked = lvl.status === "locked";
+
 
               return (
                 <div

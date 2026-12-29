@@ -3,8 +3,10 @@ test("actual pose inference measures a short uploaded clip", async ({
   page,
 }) => {
   test.setTimeout(90000);
-  page.on("requestfailed", r => console.log(r.url().split("?")[0], r.failure()));
-  page.on("pageerror", err => console.log(err.message));
+  page.on("requestfailed", (r) =>
+    console.log(r.url().split("?")[0], r.failure()),
+  );
+  page.on("pageerror", (err) => console.log(err.message));
   await page.goto("/");
   await page.getByRole("button", { name: "Explore demo", exact: true }).click();
   await expect(page.locator("main h1")).toBeVisible();
@@ -59,6 +61,9 @@ test("actual pose inference measures a short uploaded clip", async ({
         .evaluate((v) => Number.isFinite(v.duration) && v.duration > 0),
     )
     .toBe(true);
+  await expect(
+    page.getByLabel("Request Coach Technique Review"),
+  ).not.toBeChecked();
   await page
     .getByRole("button", { name: "Run Multi-Joint Movement Analysis" })
     .click();

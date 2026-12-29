@@ -7,7 +7,6 @@ import {
   Calendar,
   CheckCircle2,
   Clock3,
-  TrendingUp,
   ChevronRight,
   Plus,
   ArrowRight,

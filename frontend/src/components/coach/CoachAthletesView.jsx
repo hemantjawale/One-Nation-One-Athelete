@@ -2,12 +2,8 @@ import React, { useState } from "react";
 import {
   Users,
   Search,
-  Filter,
   Calendar,
   ArrowRight,
-  TrendingUp,
-  AlertTriangle,
-  Plus,
   LayoutGrid,
   List,
 } from "lucide-react";

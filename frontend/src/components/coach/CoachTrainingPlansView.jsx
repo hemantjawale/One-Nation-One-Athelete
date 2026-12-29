@@ -1,12 +1,9 @@
 import React, { useState } from "react";
 import {
   Calendar,
-  Plus,
   CheckCircle2,
-  Clock3,
   Edit,
   ArrowRight,
-  Filter,
   Search,
 } from "lucide-react";
 import { dateLabel } from "../../lib/forms";
@@ -112,6 +109,7 @@ export function CoachTrainingPlansView({
                         {isDraft ? "Draft (Coach Only)" : "Published"}
                       </span>
                       <span className="pill small ghost">v{pl.version || 1}</span>
+                      <small>{completedCount} / {daysCount} days complete</small>
                     </div>
                     <p style={{ margin: "4px 0", fontSize: 13, color: "#2e3b23", fontWeight: 600 }}>
                       Athlete: {ath?.name || pl.athleteId} ({ath?.sport} · {ath?.event})

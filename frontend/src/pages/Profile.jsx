@@ -116,9 +116,6 @@ function ProfileForm({ data, action, busy, notify, deleteAccount, user }) {
     setFinalCheckbox(false);
   };
 
-  const handleSportChange = (newSportName) => {
-    onInitiateSportChange(newSportName);
-  };
 
   const handleIdentityChange = (key, val) => {
     setAthlete((prev) => {

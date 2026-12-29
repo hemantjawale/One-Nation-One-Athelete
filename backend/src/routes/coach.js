@@ -1,3 +1,4 @@
+import { sharedPlan, sharedSession } from "../services/sharing.js";
 import { Router } from "express";
 import { z } from "zod";
 import { TrainingEngine } from "../services/trainingEngine.js";
@@ -43,7 +44,7 @@ const coachProfileSchema = z.object({
   specialization: z.string().max(200).default("Sprint & Athletics"),
   sports: z.array(z.string()).default(["Athletics"]),
   events: z.array(z.string()).default(["100m", "200m"]),
-  experienceYears: z.coerce.number().min(0).max(60).default(5),
+  experienceYears: z.coerce.number().min(0).max(60).default(0),
   certifications: z
     .array(
       z.object({
@@ -95,8 +96,7 @@ export function coachRoutes(db) {
 
   async function sharedSessions(p) {
     const rows = await db.list("sessions", { ownerId: p.id });
-    if (p.shareHealth) return rows;
-    return rows.map(({ pain, fatigue, notes, soreness, ...performance }) => performance);
+    return rows.map(row => sharedSession(row, p.shareHealth));
   }
 
   // Helper: Compute objective athlete status from actual data
@@ -224,7 +224,7 @@ export function coachRoutes(db) {
 
     for (const p of profiles) {
       const sessions = await sharedSessions(p);
-      const plans = (await db.list("plans", { athleteId: p.id })) || [];
+      const plans = (await db.list("plans", { athleteId: p.id })).map(plan => sharedPlan(plan, p.shareHealth));
       const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
 
       // Sort sessions by trainingDate descending
@@ -371,7 +371,7 @@ export function coachRoutes(db) {
 
     for (const p of profiles) {
       const sessions = await sharedSessions(p);
-      const plans = (await db.list("plans", { athleteId: p.id })) || [];
+      const plans = (await db.list("plans", { athleteId: p.id })).map(plan => sharedPlan(plan, p.shareHealth));
       const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
 
       // Always order sessions by trainingDate descending
@@ -478,7 +478,7 @@ export function coachRoutes(db) {
       });
     }
     const sessions = await sharedSessions(p);
-    const plans = (await db.list("plans", { athleteId: p.id })) || [];
+    const plans = (await db.list("plans", { athleteId: p.id })).map(plan => sharedPlan(plan, p.shareHealth));
     const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
     const achievements = (await db.list("achievements", { ownerId: p.id })) || [];
 
@@ -493,7 +493,7 @@ export function coachRoutes(db) {
     const roadmap = engine.calculateRoadmap(p, sessions, plans, injuries);
     const goals = await engine.getGoals(p.id, profile, sessions);
     const realityCheck = await engine.generateRealityCheck(p, sessions);
-    const activePlan = await engine.getOrCreateWeeklyPlan({ athlete: p });
+    const activePlan = sharedPlan(await engine.getOrCreateWeeklyPlan({ athlete: p }), p.shareHealth);
 
     const recoveryLogs = (await db.list("recovery_logs", { ownerId: p.id })) || [];
     const allAthleteRecords = await allRecords(db, p.id);
@@ -582,6 +582,7 @@ export function coachRoutes(db) {
       recovery: {
         recentSessions: sharePerformance && shareHealth ? sessions.slice(0, 10) : [],
         injuries: shareHealth ? injuries : [],
+        activeInjuries: shareHealth ? injuries.filter(i => i.stage !== "Return to play") : [],
         safetyFlags: shareHealth ? safetyFlags : [],
         latestFatigue: shareHealth ? (sessions[0]?.fatigue ?? null) : null,
         latestPain: shareHealth ? (sessions[0]?.pain ?? null) : null,
@@ -666,10 +667,10 @@ export function coachRoutes(db) {
     // Strictly order by trainingDate descending
     sessions.sort((a, b) => (b.date || b.trainingDate || "").localeCompare(a.date || a.trainingDate || ""));
 
-    const plans = (await db.list("plans", { athleteId: p.id })) || [];
+    const plans = (await db.list("plans", { athleteId: p.id })).map(plan => sharedPlan(plan, p.shareHealth));
     plans.sort((a, b) => (b.weekStart || "").localeCompare(a.weekStart || ""));
 
-    const activePlan = await engine.getOrCreateWeeklyPlan({ athlete: p });
+    const activePlan = sharedPlan(await engine.getOrCreateWeeklyPlan({ athlete: p }), p.shareHealth);
 
     // Calculate adherence and planned vs actual statistics
     const activeDays = (activePlan?.days || []).filter((d) => d.expectedDuration > 0);
@@ -702,7 +703,7 @@ export function coachRoutes(db) {
     sessions.sort((a, b) => (b.date || b.trainingDate || "").localeCompare(a.date || a.trainingDate || ""));
 
     const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
-    const plans = (await db.list("plans", { athleteId: p.id })) || [];
+    const plans = (await db.list("plans", { athleteId: p.id })).map(plan => sharedPlan(plan, p.shareHealth));
 
     const wellbeing = sessions.slice(0, 14).map((s) => ({
       date: s.date || s.trainingDate,
@@ -772,7 +773,7 @@ export function coachRoutes(db) {
     const p = check.profile;
 
     const sessions = await sharedSessions(p);
-    const plans = (await db.list("plans", { athleteId: p.id })) || [];
+    const plans = (await db.list("plans", { athleteId: p.id })).map(plan => sharedPlan(plan, p.shareHealth));
     const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
 
     const roadmap = engine.calculateRoadmap(p, sessions, plans, injuries);
@@ -809,7 +810,8 @@ export function coachRoutes(db) {
     }
 
     plans.sort((a, b) => (b.weekStart || "").localeCompare(a.weekStart || ""));
-    res.json(plans);
+    const healthIds = new Set(allProfiles.filter(p => p.shareHealth).map(p => p.id));
+    res.json(plans.map(plan => sharedPlan(plan, healthIds.has(plan.athleteId))));
   });
 
   async function handleSavePlan(athleteIdParam, req, res) {
@@ -909,7 +911,7 @@ export function coachRoutes(db) {
     };
 
     await db.put("plans", savedPlan);
-    res.status(201).json({ plan: savedPlan });
+    res.status(201).json({ plan: sharedPlan(savedPlan, p.shareHealth) });
   }
 
   r.post("/training-plans", (req, res) => handleSavePlan(req.body.athleteId, req, res));
@@ -922,7 +924,7 @@ export function coachRoutes(db) {
     const check = await verifyAthleteConnection(plan.athleteId, req.user);
     if (check.error) return res.status(check.status).json({ error: check.error });
 
-    res.json(plan);
+    res.json(sharedPlan(plan, check.profile.shareHealth));
   });
 
   r.put("/training-plans/:planId", async (req, res) => {
@@ -950,7 +952,7 @@ export function coachRoutes(db) {
     plan.updatedAt = new Date().toISOString();
 
     await db.put("plans", plan);
-    res.json({ ok: true, plan });
+    res.json({ ok: true, plan: sharedPlan(plan, check.profile.shareHealth) });
   });
 
   // Reschedule Session Day within Plan
@@ -976,7 +978,7 @@ export function coachRoutes(db) {
 
     plan.updatedAt = new Date().toISOString();
     await db.put("plans", plan);
-    res.json({ ok: true, plan });
+    res.json({ ok: true, plan: sharedPlan(plan, check.profile.shareHealth) });
   });
 
   // Coach Override
@@ -1038,7 +1040,7 @@ export function coachRoutes(db) {
 
     for (const p of profiles) {
       const sessions = await sharedSessions(p);
-      const plans = (await db.list("plans", { athleteId: p.id })) || [];
+      const plans = (await db.list("plans", { athleteId: p.id })).map(plan => sharedPlan(plan, p.shareHealth));
       const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
 
       // Sort sessions by trainingDate descending
@@ -1217,22 +1219,15 @@ export function coachRoutes(db) {
         ownerId: req.user.id,
         name: req.user.name || "Coach",
         email: req.user.email,
-        specialization: "Track & Field Sprint Performance",
-        sports: ["Athletics"],
-        events: ["100m", "200m", "400m"],
-        experienceYears: 6,
-        certifications: [
-          {
-            name: "AFI Level 1 Sprint Coach Certification",
-            issuer: "Athletics Federation of India",
-            year: "2023",
-            verificationStatus: "Unverified",
-          },
-        ],
-        organization: "District Athletics Academy",
-        state: "Maharashtra",
-        district: "Nashik",
-        bio: "Dedicated sprint and speed development coach focusing on grassroots youth athletics and scientific progression.",
+        specialization: "",
+        sports: [],
+        events: [],
+        experienceYears: 0,
+        certifications: [],
+        organization: "",
+        state: "",
+        district: "",
+        bio: "",
         contactPhone: "",
       };
       await db.put("coach_profiles", profile);
@@ -1249,9 +1244,12 @@ export function coachRoutes(db) {
     }
 
     // Ensure certifications maintain unverified status unless explicit admin verification
+    const previous = await db.get("coach_profiles", req.user.id);
     const safeCerts = (parsed.data.certifications || []).map((c) => ({
       ...c,
-      verificationStatus: c.verificationStatus === "Verified" ? "Verified" : "Unverified",
+      verificationStatus: previous?.certifications?.some(old =>
+        old.verificationStatus === "Verified" && old.name === c.name &&
+        old.issuer === c.issuer && old.year === c.year) ? "Verified" : "Unverified",
     }));
 
     const updated = {

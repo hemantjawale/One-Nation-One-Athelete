@@ -8,15 +8,10 @@ import {
   Trash2,
   Camera,
   Info,
-  CheckCircle2,
   AlertTriangle,
   GitCompare,
-  Sparkles,
   Link,
   MessageSquare,
-  ChevronRight,
-  ShieldCheck,
-  ShieldAlert,
 } from "lucide-react";
 import { PageTitle, Modal, Input } from "../components/UI";
 import { field } from "../lib/forms";
@@ -43,9 +38,22 @@ export default function VideoLab() {
     sessionTitle: "Acceleration & Start Mechanics",
     event: "100m",
     phase: "Acceleration Development",
-    requestCoachReview: true,
+    requestCoachReview: false,
     notes: "",
   });
+
+  function selectClip(file) {
+    setSelected(file);
+    setLinkForm({
+      trainingWeek: file.trainingWeek || "",
+      trainingDay: file.trainingDay || "",
+      sessionTitle: file.sessionTitle || "",
+      event: file.event || data.profile.event || "",
+      phase: file.phase || "",
+      requestCoachReview: Boolean(file.requestCoachReview),
+      notes: file.notes || "",
+    });
+  }
 
   async function upload(e) {
     let file = e.target.files[0];
@@ -65,7 +73,7 @@ export default function VideoLab() {
       form.append("file", file);
       const row = await api("/files", { method: "POST", body: form });
       await reload();
-      if (row.mime.startsWith("video/")) setSelected(row);
+      if (row.mime.startsWith("video/")) selectClip(row);
       notify("File securely uploaded.");
     } catch (e) {
       notify(e.message, "error");
@@ -219,6 +227,7 @@ export default function VideoLab() {
                         onChange={(e) => setLinkForm({ ...linkForm, trainingWeek: e.target.value })}
                         style={{ width: "100%", padding: "6px", borderRadius: "4px", background: "#111827", border: "1px solid #334155", color: "#fff", fontSize: "12px" }}
                       >
+                        <option value="">Unlinked</option>
                         <option value="Week 1">Week 1</option>
                         <option value="Week 2">Week 2</option>
                         <option value="Week 3">Week 3</option>
@@ -402,7 +411,7 @@ export default function VideoLab() {
                     style={{ textAlign: "left", background: "none", border: "none", cursor: "pointer", color: "#f8fafc", fontWeight: 600 }}
                     onClick={() =>
                       f.mime.startsWith("video/")
-                        ? setSelected(f)
+                        ? selectClip(f)
                         : window.open(getAuthenticatedUrl("/api/files/" + f.id + "/content"), "_blank", "noopener")
                     }
                   >
@@ -581,7 +590,7 @@ export default function VideoLab() {
                     analysis: edit.analysis,
                   },
                 });
-                if (selected?.id === edit.id) setSelected(edit);
+                if (selected?.id === edit.id) selectClip(edit);
                 await reload();
                 setEdit(null);
               } catch (e) {

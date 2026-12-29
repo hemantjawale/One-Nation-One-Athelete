@@ -11,11 +11,8 @@ import {
   User,
   LayoutDashboard,
   ShieldAlert,
-  AlertTriangle,
-  RotateCcw,
   Plus,
 } from "lucide-react";
-import { PageTitle, Modal } from "../components/UI";
 import {
   getCoachDashboard,
   getCoachAthletes,
@@ -46,7 +43,7 @@ import { CoachNotificationsView } from "../components/coach/CoachNotificationsVi
 import { CoachProfileView } from "../components/coach/CoachProfileView";
 
 export default function Coach() {
-  const { user, notify } = useOutletContext();
+  const { user, notify, data, reload } = useOutletContext();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -155,20 +152,20 @@ export default function Coach() {
   }
 
   useEffect(() => {
-    if (["coach", "medical"].includes(user?.role) || user?.demo) {
+    if (user?.role === "coach") {
       loadInitialData();
     }
   }, [user]);
 
   useEffect(() => {
-    if (urlAthleteId && urlAthleteId !== selectedAthleteId) {
+    if (user.role === "coach" && urlAthleteId && urlAthleteId !== selectedAthleteId) {
       setSelectedAthleteId(urlAthleteId);
       loadAthleteDetailData(urlAthleteId);
     }
   }, [urlAthleteId]);
 
   useEffect(() => {
-    if (!loading && (searchQuery || statusFilter !== "all" || sportFilter !== "all")) {
+    if (!loading) {
       const timer = setTimeout(() => {
         loadFilteredAthletes();
       }, 300);
@@ -180,7 +177,7 @@ export default function Coach() {
   function handleSelectAthlete(athleteId, detailTab = "overview") {
     setSelectedAthleteId(athleteId);
     loadAthleteDetailData(athleteId);
-    navigate(`/app/coach/athletes/${athleteId}`);
+    navigate(`/app/coach/athletes/${athleteId}`, { state: { detailTab } });
   }
 
   function handleStartPlanBuilder(athleteId = null) {
@@ -192,11 +189,10 @@ export default function Coach() {
 
   async function handleSavePlan(payload) {
     try {
-      let res;
       if (payload.planId) {
-        res = await updateCoachTrainingPlan(payload.planId, payload);
+        await updateCoachTrainingPlan(payload.planId, payload);
       } else {
-        res = await createCoachTrainingPlan(payload);
+        await createCoachTrainingPlan(payload);
       }
       notify?.(
         payload.status === "published"
@@ -273,6 +269,35 @@ export default function Coach() {
       notify?.("Failed to save profile: " + err.message, "error");
       throw err;
     }
+  }
+
+  if (user.role === "medical" || (user.role === "coach" && pathname.endsWith("/coach/shared-health"))) {
+    const shared = (data.coach || []).filter(row => row.profile.shareHealth);
+    return <section>
+      <div className="panel-title">
+        <h1>Shared recovery records</h1>
+        <button className="button dark" onClick={() => reload().catch(e => notify(e.message, "error"))}>Refresh</button>
+      </div>
+      {!shared.length && <p className="empty">No athletes are currently sharing health records.</p>}
+      {shared.map(({ profile, injuries, wellbeing }) => (
+        <article key={profile.id} className="panel panel-pad" style={{ marginBottom: 16 }}>
+          <h2>{profile.name}</h2>
+          <p>{profile.sport} · {profile.event}</p>
+          {injuries.length === 0 && <p>No injury records shared.</p>}
+          {injuries.map(row => <div key={row.id}>
+            <strong>{row.title} · {row.stage}</strong>
+            <p>{row.date} {row.notes}</p>
+          </div>)}
+          {wellbeing.length > 0 && <details>
+            <summary>Recent training check-ins</summary>
+            {wellbeing.slice().sort((a,b) => b.date.localeCompare(a.date)).slice(0,14).map((row,i) =>
+              <p key={i}>{row.date} · Pain {row.pain ?? "—"}/10 · Fatigue {row.fatigue ?? "—"}/10</p>)}
+          </details>}
+          {user.role === "coach" && profile.sharePerformance &&
+            <button className="button secondary" onClick={() => handleSelectAthlete(profile.id, "recovery")}>Open readiness</button>}
+        </article>
+      ))}
+    </section>;
   }
 
   // Authorization Guard
@@ -502,6 +527,9 @@ export default function Coach() {
 
       {activeTab === "athlete-detail" && (
         <CoachAthleteDetailView
+          key={location.key}
+          initialTab={location.state?.detailTab}
+          onRefresh={() => loadAthleteDetailData(urlAthleteId)}
           athleteDetail={athleteDetail}
           loading={loadingDetail}
           onBack={() => navigate("/app/coach/athletes")}

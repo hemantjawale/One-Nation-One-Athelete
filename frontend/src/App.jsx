@@ -84,10 +84,12 @@ const coachNavigation = [
   ["coach/plans", "Training Plans", CalendarDays],
   ["coach/performance", "Performance", Activity],
   ["coach/recovery", "Recovery", HeartPulse],
+  ["coach/shared-health", "Shared health records", HeartPulse],
   ["coach/goals", "Goals", Target],
   ["coach/roadmaps", "Roadmaps", Compass],
   ["coach/notifications", "Notifications", Bell],
   ["coach/profile", "Coach Profile", Settings],
+  ["settings", "Account & privacy", ShieldCheck],
 ];
 export default function App() {
   const navigate = useNavigate(),
@@ -212,7 +214,7 @@ export default function App() {
     sessionStorage.setItem("onona-user", JSON.stringify(account));
     await sync(u.id);
     await reload(u);
-    navigate(isNew ? "/app/settings" : "/app/overview");
+    navigate(["coach", "medical"].includes(u.role) ? "/app/coach" : isNew ? "/app/settings" : "/app/overview");
     scrollTo(0, 0);
   }
   async function demo() {
@@ -331,7 +333,7 @@ export default function App() {
           element={
             <Landing
               onAuth={setAuth}
-              onDemo={user ? () => go("overview") : demo}
+              onDemo={user ? () => go(["coach", "medical"].includes(user.role) ? "coach" : "overview") : demo}
               busy={busy}
             />
           }

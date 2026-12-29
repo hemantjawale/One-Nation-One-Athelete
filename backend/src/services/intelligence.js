@@ -1,3 +1,4 @@
+import { sharedPlan, sharedSession } from "./sharing.js";
 import { normalizeProfile } from "./sports.js";
 
 export function age(birthDate) {
@@ -466,7 +467,7 @@ export async function getConsolidatedAthleteContext(db, athleteId, requestingUse
 
   const isSelfOrAdmin = !requestingUser || requestingUser.id === athleteId || requestingUser.role === "admin";
   const shareHealth = Boolean(profile.shareHealth) || isSelfOrAdmin;
-  const sharePerformance = Boolean(profile.sharePerformance) || isSelfOrAdmin;
+  const sharePerformance = (requestingUser?.role === "coach" && Boolean(profile.sharePerformance)) || isSelfOrAdmin;
 
   const sessions = sharePerformance ? ((await db.list("sessions", { ownerId: athleteId })) || []) : [];
   sessions.sort((a, b) =>
@@ -491,7 +492,7 @@ export async function getConsolidatedAthleteContext(db, athleteId, requestingUse
   const videoFiles = files.filter((f) => {
     if (!f.mime || !f.mime.startsWith("video/")) return false;
     if (isSelfOrAdmin) return true;
-    if (f.requestCoachReview) return true;
+    if (requestingUser?.role === "coach" && f.requestCoachReview) return true;
     return sharePerformance;
   });
   const analysedVideos = videoFiles.filter((f) => f.analysis);
@@ -579,16 +580,16 @@ export async function getConsolidatedAthleteContext(db, athleteId, requestingUse
       shareHealth: profile.shareHealth,
       sharePerformance: profile.sharePerformance,
     },
-    readiness: shareHealth ? readiness : { readiness: readiness.readiness, statusColor: readiness.statusColor },
+    readiness: shareHealth ? readiness : null,
     training: sharePerformance
       ? {
-          activePlan: plans.find((p) => p.status === "active" || p.status === "published") || plans[0] || null,
+          activePlan: sharedPlan(plans.find((p) => p.status === "active" || p.status === "published") || plans[0] || null, shareHealth),
           adherence: Math.min(100, Math.round((last7Days.length / 4) * 100)),
           acute7dLoad,
           chronic28dLoad: Math.round(chronic28dLoad),
           acwr,
           totalSessions: sessions.length,
-          lastSession: sessions[0] || null,
+          lastSession: sharedSession(sessions[0] || null, shareHealth),
         }
       : { totalSessions: 0, adherence: null },
     performance: sharePerformance

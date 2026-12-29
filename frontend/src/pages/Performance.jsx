@@ -1,5 +1,5 @@
 import { useOutletContext } from "react-router-dom";
-import { Plus, Trophy, ShieldCheck, MapPin, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Plus, AlertCircle, CheckCircle2 } from "lucide-react";
 import { PageTitle, Chart, PageLink, Actions, Empty } from "../components/UI";
 import { dateLabel } from "../lib/forms";
 import { sync } from "../lib/api";

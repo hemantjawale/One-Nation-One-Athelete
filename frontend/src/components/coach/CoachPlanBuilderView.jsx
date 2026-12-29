@@ -1,9 +1,6 @@
 import React, { useState, useEffect } from "react";
 import {
-  Calendar,
-  Users,
   CheckCircle2,
-  AlertTriangle,
   Plus,
   Trash2,
   Sparkles,
@@ -11,12 +8,8 @@ import {
   ArrowRight,
   ArrowLeft,
   ChevronRight,
-  Sliders,
-  Info,
-  Clock3,
   Dumbbell,
   Search,
-  Filter,
 } from "lucide-react";
 import { Modal } from "../UI";
 import { EXERCISE_LIBRARY } from "../../lib/trainingKnowledge";

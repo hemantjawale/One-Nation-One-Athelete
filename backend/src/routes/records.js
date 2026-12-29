@@ -273,6 +273,7 @@ export function recordRoutes(db) {
       ...body,
       verified: false,
       verifiedBy: null,
+      verifiedAt: null,
       verificationStatus: req.params.kind === "achievements" ? "Self Uploaded" : undefined,
     });
     await audit(db, req.user, "Updated " + req.params.kind, row.id);

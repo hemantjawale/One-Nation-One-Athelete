@@ -2,12 +2,9 @@ import { useState, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import {
   Activity,
-  HeartPulse,
   Clock3,
   Calendar,
-  ChevronRight,
   CheckCircle2,
-  AlertTriangle,
   RotateCcw,
   Sparkles,
   Info,
@@ -15,7 +12,6 @@ import {
   Target,
   BookOpen,
   Award,
-  Zap,
   TrendingUp,
   Sliders,
   ShieldAlert,
@@ -34,14 +30,13 @@ import {
   getWeeklyReview,
   getRealityCheck,
   getTrainingLoad,
-  getTrainingLibrary,
   sendSundayDigestEmail,
   getTodayRecoveryReadiness,
 } from "../lib/api";
-import { EXERCISE_LIBRARY, SPRINT_TRAINING_QUALITIES } from "../lib/trainingKnowledge";
+import { EXERCISE_LIBRARY } from "../lib/trainingKnowledge";
 
 export default function Training() {
-  const { data, user, action, busy, notify } = useOutletContext();
+  const { data, user, busy, notify } = useOutletContext();
   const profile = data?.profile || {};
 
   const [activeTab, setActiveTab] = useState("ai-plan"); // "ai-plan" | "coach-plan" | "roadmap" | "reality" | "load" | "library" | "legacy"
@@ -262,6 +257,7 @@ export default function Training() {
 
   return (
     <>
+      {loading && <p role="status">Loading training…</p>}
       <PageTitle
         kicker="ADAPTIVE ATHLETE ENGINE · SPRINT DEVELOPMENT"
         title="Adaptive Sprint Training"

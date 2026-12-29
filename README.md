@@ -143,7 +143,8 @@ APP_ORIGIN=http://localhost:5173
 
 - **`MONGODB_URI`**: Optional. If omitted, the backend runs in standalone mode using a file-based JSON store at `backend/.data/database.json`. If provided, it connects to your MongoDB Atlas cluster.
 - **`JWT_SECRET`**: Required in production. In development, a random persistent key is generated in `backend/.data/.secret` if left unset.
-- **`APP_ORIGIN`**: The allowed origin for CORS cookies and credentials (e.g. `http://localhost:5173`).
+- **`APP_ORIGIN`**: Comma-separated exact frontend origins allowed to use the API, including the scheme and port. Include the deployed frontend when hosting it separately.
+- **`ADMIN_REGISTRATION_KEY`** is optional. To provision a benchmark administrator, temporarily set this server secret and pass it as the `X-Admin-Key` header on a trusted registration request with role `admin`. Remove the secret and restart after provisioning. Keep it out of Vite variables.
 - **`DATA_DIR`**: Optional custom directory for persistent database and file uploads (default: `backend/.data`).
 
 ### Frontend (`frontend/.env`)
@@ -180,7 +181,7 @@ npm run lint --prefix frontend
 
 ### End-to-End Browser Tests (Playwright)
 
-With the dev server running:
+The suite builds a same-origin web app and starts an isolated Express server on port 4179 with temporary local storage. Leave this port free. The video test downloads MediaPipe runtime and model files on first use. Run the normal build again before deploying to a separately hosted API.
 
 ```bash
 # Install Chromium browser binaries if running for the first time

@@ -1,12 +1,9 @@
 import React, { useState } from "react";
 import {
-  Bell,
   AlertTriangle,
   ShieldAlert,
-  Clock3,
   TrendingUp,
   Calendar,
-  Filter,
   ArrowRight,
   CheckCircle2,
 } from "lucide-react";
