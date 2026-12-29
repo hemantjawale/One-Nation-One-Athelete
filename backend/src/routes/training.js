@@ -250,7 +250,7 @@ export function trainingRoutes(db) {
       const targetUserId = req.body?.athleteId || req.user.id;
 
       // Authorization Check
-      if (req.user.role === "athlete" && targetUserId !== req.user.id) {
+      if (req.user.role !== "coach" && targetUserId !== req.user.id) {
         return res.status(403).json({ error: "Unauthorized. Athletes can only request their own digest." });
       }
 
@@ -260,7 +260,7 @@ export function trainingRoutes(db) {
           athlete.coachId &&
           (athlete.coachId === req.user.id ||
             athlete.coachId.toLowerCase() === req.user.email?.toLowerCase());
-        if (!isAssigned && targetUserId !== req.user.id) {
+        if ((!isAssigned || !athlete.sharePerformance) && targetUserId !== req.user.id) {
           return res.status(403).json({ error: "Unauthorized. You are not the assigned coach for this athlete." });
         }
       }
@@ -295,7 +295,7 @@ export function trainingRoutes(db) {
         }
       }
 
-      const toEmail = req.body?.email || userObj?.email || athlete.email;
+      const toEmail = (targetUserId === req.user.id && req.body?.email) || userObj?.email || athlete.email;
       if (!toEmail) {
         return res.status(400).json({ error: "No target email address found for athlete." });
       }

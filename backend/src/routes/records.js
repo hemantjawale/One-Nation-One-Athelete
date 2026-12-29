@@ -23,6 +23,11 @@ export const audit = (db, user, action, record) =>
     at: new Date().toISOString(),
   });
 
+export function ownsCertificate(owner, id) {
+  const prefix = `one-nation-one-athlete/achievements/${owner}/`;
+  return typeof id === "string" && id.startsWith(prefix) && /^[a-zA-Z0-9_.-]+$/.test(id.slice(prefix.length));
+}
+
 export function recordRoutes(db) {
   const r = Router();
 
@@ -112,29 +117,17 @@ export function recordRoutes(db) {
     }
   });
 
-  // Delete certificate from Cloudinary
-  r.delete("/certificates", async (req, res) => {
-    try {
-      const publicId = req.query.publicId || req.body?.publicId;
-      if (!publicId) return res.status(400).json({ error: "Public ID is required." });
-
-      const result = await deleteCertificate(publicId, req.query.type || "image");
-      res.json(result);
-    } catch (err) {
-      res.status(500).json({ error: err.message });
+  r.delete(["/certificates", "/certificates/:publicId"], async (req, res) => {
+    const id = req.params.publicId || req.query.publicId || req.body?.publicId;
+    if (typeof id !== "string" || !id) return res.sendStatus(400);
+    if (id.startsWith("cert-")) {
+      const file = await db.get("files", id);
+      if (!file || file.ownerId !== req.user.id) return res.sendStatus(404);
+      await db.remove("files", id);
+      return res.json({ ok: true });
     }
-  });
-
-  r.delete("/certificates/:publicId", async (req, res) => {
-    try {
-      const publicId = req.params.publicId;
-      if (!publicId) return res.status(400).json({ error: "Public ID is required." });
-
-      const result = await deleteCertificate(publicId, req.query.type || "image");
-      res.json(result);
-    } catch (err) {
-      res.status(500).json({ error: err.message });
-    }
+    if (!ownsCertificate(req.user.id, id)) return res.sendStatus(403);
+    res.json(await deleteCertificate(id, req.query.type || "image"));
   });
 
   // Combined timeline endpoint with date filtering
@@ -269,7 +262,7 @@ export function recordRoutes(db) {
     // If achievement certificate changed, clean up replaced Cloudinary asset
     if (
       req.params.kind === "achievements" &&
-      old.certificate?.publicId &&
+      ownsCertificate(req.user.id, old.certificate?.publicId) &&
       body.certificate?.publicId !== old.certificate.publicId
     ) {
       deleteCertificate(old.certificate.publicId, old.certificate.resourceType).catch(() => {});
@@ -291,7 +284,7 @@ export function recordRoutes(db) {
     if (!old || old.ownerId !== req.user.id) return res.sendStatus(404);
 
     // If achievement had a Cloudinary certificate, clean it up
-    if (req.params.kind === "achievements" && old.certificate?.publicId) {
+    if (req.params.kind === "achievements" && ownsCertificate(req.user.id, old.certificate?.publicId)) {
       deleteCertificate(old.certificate.publicId, old.certificate.resourceType).catch(() => {});
     }
 

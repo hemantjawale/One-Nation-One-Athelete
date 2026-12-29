@@ -7,7 +7,8 @@ import { insights, plan, calculateRecoveryReadiness, getConsolidatedAthleteConte
 import { benchmarks, fairness } from "../services/research.js";
 import { BenchmarkService } from "../services/benchmarkService.js";
 import { safeUser, cookieOptions } from "../middleware/auth.js";
-import { allRecords, audit } from "./records.js";
+import { deleteCertificate } from "../services/cloudinary.js";
+import { allRecords, audit, ownsCertificate } from "./records.js";
 export function athleteRoutes(db, uploads) {
   const r = Router();
   const benchmarkService = new BenchmarkService(db);
@@ -182,6 +183,10 @@ export function athleteRoutes(db, uploads) {
       user: safeUser(req.user),
       profile: await db.get("profiles", req.user.id),
       records: await allRecords(db, req.user.id),
+      trainingPlans: await db.list("plans", { athleteId: req.user.id }),
+      trainingGoals: await db.get("training_goals", req.user.id),
+      coachProfile: await db.get("coach_profiles", req.user.id),
+      opportunities: await db.list("opportunities", { ownerId: req.user.id }),
       files: await db.list("files", { ownerId: req.user.id }),
       applications: await db.list("applications", { ownerId: req.user.id }),
     }),
@@ -259,8 +264,21 @@ export function athleteRoutes(db, uploads) {
     res.json(updated);
   });
   r.delete("/account", async (req, res) => {
+    const id = req.user.id;
+    for (const { certificate } of await db.list("achievements", { ownerId: id })) {
+      if (!ownsCertificate(id, certificate?.publicId)) continue;
+      const result = await deleteCertificate(certificate.publicId, certificate.resourceType);
+      if (result.ok === false)
+        return res.status(502).json({ error: "Certificate removal failed. Retry account deletion." });
+    }
+    for (const profile of await db.list("profiles", { coachId: id }))
+      await db.put("profiles", { ...profile, coachId: "", shareHealth: false, sharePerformance: false });
+    for (const plan of await db.list("plans", { athleteId: id }))
+      await db.remove("plans", plan.id);
+    for (const kind of ["coach_profiles", "training_goals", "profiles"])
+      await db.remove(kind, id);
     for (const kind of [
-      "profiles",
+      "recovery_logs",
       "sessions",
       "achievements",
       "injuries",

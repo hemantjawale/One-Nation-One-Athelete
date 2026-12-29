@@ -285,6 +285,8 @@ export default function App() {
       await api("/account", { method: "DELETE" });
       localStorage.removeItem("onona-cache:" + user.id);
       localStorage.removeItem(queueKey(user.id));
+      localStorage.removeItem("onona-token");
+      sessionStorage.removeItem("onona-token");
       sessionStorage.removeItem("onona-user");
       setUser(null);
       setData(null);

@@ -1390,6 +1390,11 @@ test("complete multi-module user journey and consolidated monitoring context", a
   assert.equal(loadRes.status, 200);
   assert.ok(loadRes.body.acwr);
 
+  // Grant both permissions before requesting a complete dossier.
+  const current = (await call("/profile", "GET", null, athlete)).body;
+  assert.equal((await call("/profile", "PUT", {
+    ...current, shareHealth: true, sharePerformance: true,
+  }, athlete)).status, 200);
   // 5. Verify coach dossier returns readiness & files
   const dossierRes = await call(`/coach/athletes/${profile.id}`, "GET", null, coach);
   assert.equal(dossierRes.status, 200);
@@ -1532,9 +1537,18 @@ test("consent enforcement and filtered consolidated athlete context", async () =
   assert.equal(dossierRes.status, 200);
   assert.equal(dossierRes.body.profile.sharePerformance, false);
   assert.equal(dossierRes.body.profile.shareHealth, false);
+  assert.ok(!dossierRes.body.readiness);
   assert.equal(dossierRes.body.performance.recentResults.length, 0);
   assert.equal(dossierRes.body.training.sessions.length, 0);
   assert.equal(dossierRes.body.recovery.injuries.length, 0);
+
+  for (const path of ["goals", "roadmap", "training", "recovery"]) {
+    assert.equal((await call(`/coach/athletes/${profile.id}/${path}`, "GET", null, coach)).status, 403);
+  }
+  const alerts = await call("/coach/notifications", "GET", null, coach);
+  assert.equal(alerts.body.some(a => a.athleteId === profile.id), false);
+  const dashboard = await call("/coach/dashboard", "GET", null, coach);
+  assert.equal(JSON.stringify(dashboard.body).includes(profile.id), false);
 
   // 3. Unrelated athlete requesting another athlete's context -> 403
   const contextRes = await call(`/context?athleteId=${profile.id}`, "GET", null, other);
@@ -2295,7 +2309,15 @@ test("registration privileges, origin restrictions and account reuse", async () 
   const first = await call("/auth/register", "POST", data);
   assert.equal(first.status, 201);
   assert.equal((await call("/me?token=" + first.body.user.token)).status, 401);
+  await call("/training/goals", "PUT", { marker: "private" }, first.cookie);
+  await call("/training/plan/generate", "POST", null, first.cookie);
+  const exported = (await call("/export", "GET", null, first.cookie)).body;
+  assert.ok(exported.trainingPlans.length);
   assert.equal((await call("/account", "DELETE", null, first.cookie)).status, 200);
-  assert.equal((await call("/auth/register", "POST", data)).status, 201);
+  const second = await call("/auth/register", "POST", data);
+  assert.equal(second.status, 201);
+  const fresh = (await call("/export", "GET", null, second.cookie)).body;
+  assert.deepEqual(fresh.trainingPlans, []);
+  assert.equal(fresh.trainingGoals, undefined);
   assert.equal((await call("/me", "GET", null, first.cookie)).status, 401);
 });

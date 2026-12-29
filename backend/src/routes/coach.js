@@ -75,7 +75,7 @@ export function coachRoutes(db) {
   });
 
   // Helper: Verify athlete connection to the coach
-  async function verifyAthleteConnection(athleteId, coachUser) {
+  async function verifyAthleteConnection(athleteId, coachUser, scope = "performance") {
     const profile = await db.get("profiles", athleteId);
     if (!profile) return { error: "Athlete not found.", status: 404 };
     const isAssigned =
@@ -88,7 +88,15 @@ export function coachRoutes(db) {
         status: 403,
       };
     }
-    return { profile };
+    if (scope === "performance" && (!profile.sharePerformance || coachUser.role !== "coach"))
+      return { status: 403, error: "Performance sharing is disabled." };
+    return { profile: { ...profile, sharePerformance: coachUser.role === "coach" && profile.sharePerformance } };
+  }
+
+  async function sharedSessions(p) {
+    const rows = await db.list("sessions", { ownerId: p.id });
+    if (p.shareHealth) return rows;
+    return rows.map(({ pain, fatigue, notes, soreness, ...performance }) => performance);
   }
 
   // Helper: Compute objective athlete status from actual data
@@ -198,7 +206,7 @@ export function coachRoutes(db) {
     const allProfiles = await db.list("profiles");
     const profiles = allProfiles.filter(
       (p) =>
-        p.coachId &&
+        req.user.role === "coach" && p.sharePerformance && p.coachId &&
         (p.coachId === req.user.id ||
           p.coachId.toLowerCase() === req.user.email?.toLowerCase()),
     );
@@ -215,9 +223,9 @@ export function coachRoutes(db) {
     const safetyAlerts = [];
 
     for (const p of profiles) {
-      const sessions = (await db.list("sessions", { ownerId: p.id })) || [];
+      const sessions = await sharedSessions(p);
       const plans = (await db.list("plans", { athleteId: p.id })) || [];
-      const injuries = (await db.list("injuries", { ownerId: p.id })) || [];
+      const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
 
       // Sort sessions by trainingDate descending
       sessions.sort((a, b) =>
@@ -332,7 +340,7 @@ export function coachRoutes(db) {
     const allProfiles = await db.list("profiles");
     let profiles = allProfiles.filter(
       (p) =>
-        p.coachId &&
+        req.user.role === "coach" && p.sharePerformance && p.coachId &&
         (p.coachId === req.user.id ||
           p.coachId.toLowerCase() === req.user.email?.toLowerCase()),
     );
@@ -362,9 +370,9 @@ export function coachRoutes(db) {
     let safetyFlagsCount = 0;
 
     for (const p of profiles) {
-      const sessions = (await db.list("sessions", { ownerId: p.id })) || [];
+      const sessions = await sharedSessions(p);
       const plans = (await db.list("plans", { athleteId: p.id })) || [];
-      const injuries = (await db.list("injuries", { ownerId: p.id })) || [];
+      const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
 
       // Always order sessions by trainingDate descending
       sessions.sort((a, b) =>
@@ -452,13 +460,26 @@ export function coachRoutes(db) {
   // 3. ATHLETE DETAIL DOSSIER
   // ==========================================
   async function handleAthleteDetail(athleteId, req, res) {
-    const check = await verifyAthleteConnection(athleteId, req.user);
+    const check = await verifyAthleteConnection(athleteId, req.user, "detail");
     if (check.error) return res.status(check.status).json({ error: check.error });
     const p = check.profile;
 
-    const sessions = (await db.list("sessions", { ownerId: p.id })) || [];
+    if (!p.sharePerformance) {
+      const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
+      const logs = p.shareHealth ? await db.list("recovery_logs", { ownerId: p.id }) : [];
+      const readiness = p.shareHealth ? calculateRecoveryReadiness(await allRecords(db, p.id), logs) : null;
+      return res.json({
+        readiness,
+        profile: { id: p.id, name: p.name, sport: p.sport, sharePerformance: false, shareHealth: p.shareHealth },
+        performance: { recentResults: [], achievements: [] },
+        training: { sessions: [], plans: [], recentSessions: [] },
+        recovery: { injuries, logs, readiness, recentSessions: [], safetyFlags: [] },
+        sessions: [], achievements: [], files: [], injuries, safetyFlags: [],
+      });
+    }
+    const sessions = await sharedSessions(p);
     const plans = (await db.list("plans", { athleteId: p.id })) || [];
-    const injuries = (await db.list("injuries", { ownerId: p.id })) || [];
+    const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
     const achievements = (await db.list("achievements", { ownerId: p.id })) || [];
 
     // Strictly order training history by trainingDate descending (NEVER updatedAt)
@@ -565,9 +586,9 @@ export function coachRoutes(db) {
         latestFatigue: shareHealth ? (sessions[0]?.fatigue ?? null) : null,
         latestPain: shareHealth ? (sessions[0]?.pain ?? null) : null,
         logs: shareHealth ? recoveryLogs : [],
-        readiness: shareHealth ? readiness : { readiness: readiness.readiness, statusColor: readiness.statusColor },
+        readiness: shareHealth ? readiness : null,
       },
-      readiness: shareHealth ? readiness : { readiness: readiness.readiness, statusColor: readiness.statusColor },
+      readiness: shareHealth ? readiness : null,
       roadmap,
       goals,
       realityCheck: sharePerformance ? realityCheck : null,
@@ -595,7 +616,7 @@ export function coachRoutes(db) {
       return res.status(403).json({ error: "Access denied. Athlete has not granted performance sharing consent." });
     }
 
-    const sessions = (await db.list("sessions", { ownerId: p.id })) || [];
+    const sessions = await sharedSessions(p);
     sessions.sort((a, b) => (b.date || b.trainingDate || "").localeCompare(a.date || a.trainingDate || ""));
 
     const achievements = (await db.list("achievements", { ownerId: p.id })) || [];
@@ -641,7 +662,7 @@ export function coachRoutes(db) {
       return res.status(403).json({ error: "Access denied. Athlete has not granted performance sharing consent." });
     }
 
-    const sessions = (await db.list("sessions", { ownerId: p.id })) || [];
+    const sessions = await sharedSessions(p);
     // Strictly order by trainingDate descending
     sessions.sort((a, b) => (b.date || b.trainingDate || "").localeCompare(a.date || a.trainingDate || ""));
 
@@ -670,17 +691,17 @@ export function coachRoutes(db) {
   // 6. ATHLETE RECOVERY TAB
   // ==========================================
   r.get("/athletes/:athleteId/recovery", async (req, res) => {
-    const check = await verifyAthleteConnection(req.params.athleteId, req.user);
+    const check = await verifyAthleteConnection(req.params.athleteId, req.user, "health");
     if (check.error) return res.status(check.status).json({ error: check.error });
     const p = check.profile;
     if (!p.shareHealth) {
       return res.status(403).json({ error: "Access denied. Athlete has not granted health sharing consent." });
     }
 
-    const sessions = (await db.list("sessions", { ownerId: p.id })) || [];
+    const sessions = await sharedSessions(p);
     sessions.sort((a, b) => (b.date || b.trainingDate || "").localeCompare(a.date || a.trainingDate || ""));
 
-    const injuries = (await db.list("injuries", { ownerId: p.id })) || [];
+    const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
     const plans = (await db.list("plans", { athleteId: p.id })) || [];
 
     const wellbeing = sessions.slice(0, 14).map((s) => ({
@@ -712,7 +733,7 @@ export function coachRoutes(db) {
     if (check.error) return res.status(check.status).json({ error: check.error });
     const p = check.profile;
 
-    const sessions = (await db.list("sessions", { ownerId: p.id })) || [];
+    const sessions = await sharedSessions(p);
     const profile = engine.getAthleteTrainingProfile(p, sessions);
     const goals = await engine.getGoals(p.id, profile, sessions);
 
@@ -750,9 +771,9 @@ export function coachRoutes(db) {
     if (check.error) return res.status(check.status).json({ error: check.error });
     const p = check.profile;
 
-    const sessions = (await db.list("sessions", { ownerId: p.id })) || [];
+    const sessions = await sharedSessions(p);
     const plans = (await db.list("plans", { athleteId: p.id })) || [];
-    const injuries = (await db.list("injuries", { ownerId: p.id })) || [];
+    const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
 
     const roadmap = engine.calculateRoadmap(p, sessions, plans, injuries);
     res.json(roadmap);
@@ -771,7 +792,7 @@ export function coachRoutes(db) {
       allProfiles
         .filter(
           (p) =>
-            p.coachId &&
+            req.user.role === "coach" && p.sharePerformance && p.coachId &&
             (p.coachId === req.user.id ||
               p.coachId.toLowerCase() === req.user.email?.toLowerCase()),
         )
@@ -977,6 +998,7 @@ export function coachRoutes(db) {
 
     if (planId) {
       const plan = await db.get("plans", planId);
+      if (!plan || plan.athleteId !== athleteId) return res.sendStatus(403);
       if (plan) {
         plan.coachOverride = overrideRecord;
         plan.source = "coach_modified";
@@ -1006,7 +1028,7 @@ export function coachRoutes(db) {
     const allProfiles = await db.list("profiles");
     const profiles = allProfiles.filter(
       (p) =>
-        p.coachId &&
+        req.user.role === "coach" && p.sharePerformance && p.coachId &&
         (p.coachId === req.user.id ||
           p.coachId.toLowerCase() === req.user.email?.toLowerCase()),
     );
@@ -1015,9 +1037,9 @@ export function coachRoutes(db) {
     const now = Date.now();
 
     for (const p of profiles) {
-      const sessions = (await db.list("sessions", { ownerId: p.id })) || [];
+      const sessions = await sharedSessions(p);
       const plans = (await db.list("plans", { athleteId: p.id })) || [];
-      const injuries = (await db.list("injuries", { ownerId: p.id })) || [];
+      const injuries = p.shareHealth ? await db.list("injuries", { ownerId: p.id }) : [];
 
       // Sort sessions by trainingDate descending
       sessions.sort((a, b) =>
@@ -1159,6 +1181,7 @@ export function coachRoutes(db) {
         });
       }
 
+      if (!p.shareHealth) continue;
       // 7. Low Recovery / Readiness Alert
       const records = await allRecords(db, p.id);
       const recoveryLogs = (await db.list("recovery_logs", { ownerId: p.id })) || [];
