@@ -15,19 +15,14 @@ export function getAuthenticatedUrl(url) {
   if (!token) return url;
 
   try {
-    const isRelative = url.startsWith("/");
-    const targetUrl = isRelative ? window.location.origin + url : url;
-    const parsed = new URL(targetUrl);
-
-    if (parsed.pathname.startsWith("/api/") || isRelative) {
-      if (!parsed.searchParams.has("token")) {
-        parsed.searchParams.set("token", token);
-      }
-      return isRelative ? `${parsed.pathname}${parsed.search}${parsed.hash}` : parsed.toString();
+    const apiOrigin = new URL(BASE || "/", window.location.origin).origin;
+    const parsed = new URL(url, apiOrigin);
+    if (parsed.origin === apiOrigin && /^\/api\/files\/[^/]+\/content$/.test(parsed.pathname)) {
+      parsed.searchParams.set("token", token);
+      return parsed.href;
     }
   } catch {
-    const separator = url.includes("?") ? "&" : "?";
-    return `${url}${separator}token=${encodeURIComponent(token)}`;
+    return url;
   }
 
   return url;

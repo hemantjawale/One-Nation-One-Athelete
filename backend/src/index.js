@@ -48,6 +48,17 @@ app.use(
     crossOriginResourcePolicy: false,
   }),
 );
+const origins = new Set((process.env.APP_ORIGIN || "").split(",")
+  .map(value => value.trim().replace(/\/$/, "")).filter(Boolean));
+app.use((req, res, next) => {
+  const origin = req.get("Origin");
+  if (!origin || origins.has(origin) || origin === req.protocol + "://" + req.get("host"))
+    return next();
+  if (process.env.NODE_ENV !== "production" &&
+      /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin))
+    return next();
+  res.status(403).json({ error: "Origin is not allowed." });
+});
 app.use(
   cors({
     origin: true,

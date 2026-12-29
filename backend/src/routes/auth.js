@@ -22,9 +22,13 @@ export function authRoutes(db, secret) {
           .default("athlete"),
       })
       .parse(req.body);
+    if (body.role === "admin" && (!process.env.ADMIN_REGISTRATION_KEY ||
+        req.get("X-Admin-Key") !== process.env.ADMIN_REGISTRATION_KEY))
+      return res.status(403).json({ error: "Administrator registration is restricted." });
     const u = await db.insert("users", {
       ...body,
       id: body.email,
+      authId: randomUUID(),
       password: await bcrypt.hash(body.password, 12),
     });
     res.status(201).json({ user: signIn(res, u, secret) });

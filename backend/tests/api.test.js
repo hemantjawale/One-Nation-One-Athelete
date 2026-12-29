@@ -8,11 +8,12 @@ import { benchmarks, fairness } from "../src/services/research.js";
 import { calculateRecoveryReadiness } from "../src/services/intelligence.js";
 let server, athlete, other, coach, profile, session;
 const base = "http://127.0.0.1:4101/api";
-async function call(url, method = "GET", body, cookie) {
+async function call(url, method = "GET", body, cookie, headers = {}) {
   const response = await fetch(base + url, {
     method,
     headers: {
       "Content-Type": "application/json",
+      ...headers,
       ...(cookie ? { cookie } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -58,6 +59,8 @@ before(async () => {
       MONGODB_URI: "",
       JWT_SECRET: "test-only-secret",
       NODE_ENV: "test",
+      ADMIN_REGISTRATION_KEY: "test-bootstrap",
+      DOTENV_CONFIG_PATH: path.join(directory, ".env"),
     },
     stdio: "pipe",
   });
@@ -900,7 +903,7 @@ test("admin benchmarks import supports deduplication and updates comparison pool
       email: "benchadmin@example.test",
       password: "password123",
       role: "admin",
-    })
+    }, null, { "X-Admin-Key": "test-bootstrap" })
   ).cookie;
 
   const newRecord = {
@@ -1414,7 +1417,7 @@ test("admin benchmark import authorization and payload validation", async () => 
       email: "admin@example.test",
       password: "adminpassword123",
       role: "admin",
-    })
+    }, null, { "X-Admin-Key": "test-bootstrap" })
   ).cookie;
 
   // 5. Admin import valid records -> 201
@@ -2284,3 +2287,15 @@ test("record and account deletion revoke access", async () => {
 
 
 
+
+test("registration privileges, origin restrictions and account reuse", async () => {
+  const data = { name: "Tester", email: "reuse@example.test", password: "password123" };
+  assert.equal((await call("/auth/register", "POST", { ...data, role: "admin" })).status, 403);
+  assert.equal((await call("/auth/register", "POST", data, null, { Origin: "https://foreign.invalid" })).status, 403);
+  const first = await call("/auth/register", "POST", data);
+  assert.equal(first.status, 201);
+  assert.equal((await call("/me?token=" + first.body.user.token)).status, 401);
+  assert.equal((await call("/account", "DELETE", null, first.cookie)).status, 200);
+  assert.equal((await call("/auth/register", "POST", data)).status, 201);
+  assert.equal((await call("/me", "GET", null, first.cookie)).status, 401);
+});
